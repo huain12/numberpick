@@ -1,0 +1,48 @@
+name: Extract site zip
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "numberpick.zip"
+      - ".github/workflows/extract.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip site into repo root
+        run: |
+          set -e
+          if [ ! -f numberpick.zip ]; then echo "No zip to extract"; exit 0; fi
+          mkdir -p /tmp/site
+          unzip -o numberpick.zip -d /tmp/site
+          echo "--- zip contents ---"
+          find /tmp/site -type f | sort
+          INDEX=$(find /tmp/site -maxdepth 3 -name index.html | head -n 1)
+          if [ -z "$INDEX" ]; then echo "index.html not found in zip"; exit 1; fi
+          SRC=$(dirname "$INDEX")
+          echo "Copying from $SRC"
+          cp -a "$SRC"/. ./
+          rm -f numberpick.zip
+          touch .nojekyll
+          if [ ! -f sitemap.xml ]; then
+            printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' '  <url><loc>https://huain12.github.io/numberpick/</loc></url>' '</urlset>' > sitemap.xml
+          fi
+          if [ ! -f robots.txt ]; then
+            printf 'User-agent: *\nAllow: /\nSitemap: https://huain12.github.io/numberpick/sitemap.xml\n' > robots.txt
+          fi
+          ls -la
+      - name: Commit extracted files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Nothing to commit"; exit 0; fi
+          git commit -m "Extract numberpick.zip site files"
+          git push
